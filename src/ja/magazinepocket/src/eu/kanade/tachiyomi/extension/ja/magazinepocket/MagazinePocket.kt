@@ -41,6 +41,7 @@ abstract class MagazinePocket :
     private val preferences by getPreferencesLazy()
 
     override fun Headers.Builder.configureHeaders() = set("X-Manga-Platform", "3")
+    .set("X-Manga-Is-Crawler", "false")
 
     override fun OkHttpClient.Builder.configureClient() = apply {
         addInterceptor(ImageInterceptor())
@@ -71,7 +72,7 @@ abstract class MagazinePocket :
 
         val hasNextPage = titleIds.size > pageLimit
         val detailsUrl = "$apiUrl/title/list".toHttpUrl().newBuilder()
-            .addQueryParameter("title_id_list", titleIds.take(pageLimit).joinToString())
+            .addQueryParameter("title_id_list", titleIds.take(pageLimit).joinToString(","))
             .build()
 
         val result = hashedGet(detailsUrl).parseAs<TitleListResponse>()
@@ -142,7 +143,7 @@ abstract class MagazinePocket :
             val result = title.await()
             if (result.genreIdList.isNullOrEmpty()) return@async result.toSManga(null)
             val url = "$apiUrl/genre/list".toHttpUrl().newBuilder()
-                .addQueryParameter("genre_id_list", result.genreIdList.joinToString())
+                .addQueryParameter("genre_id_list", result.genreIdList.joinToString(","))
                 .build()
 
             val genres = hashedGet(url).parseAs<GenreListResponse>().genreList.joinToString { it.genreName }
@@ -155,7 +156,7 @@ abstract class MagazinePocket :
             val episodeIds = title.await().episodeIdList
             if (episodeIds.isNullOrEmpty()) return@async emptyList()
 
-            val episodeIdList = episodeIds.joinToString()
+            val episodeIdList = episodeIds.joinToString(",")
             val body = FormBody.Builder()
                 .add("episode_id_list", episodeIdList)
                 .build()
