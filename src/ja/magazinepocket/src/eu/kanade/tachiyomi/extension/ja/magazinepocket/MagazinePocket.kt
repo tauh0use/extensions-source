@@ -41,7 +41,7 @@ abstract class MagazinePocket :
     private val preferences by getPreferencesLazy()
 
     override fun Headers.Builder.configureHeaders() = set("X-Manga-Platform", "3")
-    .set("X-Manga-Is-Crawler", "false")
+        .set("X-Manga-Is-Crawler", "false")
 
     override fun OkHttpClient.Builder.configureClient() = apply {
         addInterceptor(ImageInterceptor())
