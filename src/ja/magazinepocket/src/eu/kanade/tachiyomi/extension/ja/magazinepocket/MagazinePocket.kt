@@ -156,13 +156,18 @@ abstract class MagazinePocket :
             val episodeIds = title.await().episodeIdList
             if (episodeIds.isNullOrEmpty()) return@async emptyList()
 
-            val episodeIdList = episodeIds.joinToString(",")
-            val body = FormBody.Builder()
-                .add("episode_id_list", episodeIdList)
-                .build()
+            val episodes = mutableListOf<Episode>()
+            for (ids in episodeIds.chunked(50)) {
+                val episodeIdList = ids.joinToString(",")
+                val body = FormBody.Builder()
+                    .add("episode_id_list", episodeIdList)
+                    .build()
 
-            client.post("$apiUrl/episode/list", hashedHeaders(mapOf("episode_id_list" to episodeIdList)), Fetch.XHR, body)
-                .parseAs<EpisodeListResponse>().episodeList
+                episodes += client.post("$apiUrl/episode/list", hashedHeaders(mapOf("episode_id_list" to episodeIdList)), Fetch.XHR, body)
+                    .parseAs<EpisodeListResponse>().episodeList
+            }
+
+            episodes
                 .filter { !hideLocked || !it.isLocked }
                 .map { it.toSChapter() }
                 .reversed()
