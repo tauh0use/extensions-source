@@ -42,6 +42,7 @@ abstract class MagazinePocket :
 
     override fun Headers.Builder.configureHeaders() = set("X-Manga-Platform", "3")
         .set("X-Manga-Is-Crawler", "false")
+        .set("X-Manga-Client-Id", "0")
 
     override fun OkHttpClient.Builder.configureClient() = apply {
         addInterceptor(ImageInterceptor())
