@@ -22,7 +22,11 @@ import keiyoushi.utils.sha512
 import keiyoushi.utils.string
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import okhttp3.FormBody
 import okhttp3.Headers
 import okhttp3.HttpUrl
@@ -42,7 +46,6 @@ abstract class MagazinePocket :
 
     override fun Headers.Builder.configureHeaders() = set("X-Manga-Platform", "3")
         .set("X-Manga-Is-Crawler", "false")
-        .set("X-Manga-Client-Id", "0")
 
     override fun OkHttpClient.Builder.configureClient() = apply {
         addInterceptor(ImageInterceptor())
@@ -157,6 +160,7 @@ abstract class MagazinePocket :
             val episodeIds = title.await().episodeIdList
             if (episodeIds.isNullOrEmpty()) return@async emptyList()
 
+            val clientId = getClientId()
             val episodes = mutableListOf<Episode>()
             for (ids in episodeIds.chunked(50)) {
                 val episodeIdList = ids.joinToString(",")
@@ -164,7 +168,7 @@ abstract class MagazinePocket :
                     .add("episode_id_list", episodeIdList)
                     .build()
 
-                episodes += client.post("$apiUrl/episode/list", hashedHeaders(mapOf("episode_id_list" to episodeIdList)), Fetch.XHR, body)
+                episodes += client.post("$apiUrl/episode/list", hashedHeaders(mapOf("episode_id_list" to episodeIdList), clientId), Fetch.XHR, body)
                     .parseAs<EpisodeListResponse>().episodeList
             }
 
@@ -187,7 +191,7 @@ abstract class MagazinePocket :
             .addQueryParameter("episode_id", chapter.url)
             .build()
 
-        val result = hashedGet(url).parseAs<ViewerApiResponse>()
+        val result = hashedGet(url, getClientId()).parseAs<ViewerApiResponse>()
         return result.pageList.mapIndexed { index, imageUrl ->
             Page(index, imageUrl = "$imageUrl#${result.scrambleSeed}:${result.titleId}:${result.episodeId}")
         }
@@ -211,13 +215,33 @@ abstract class MagazinePocket :
         return "${keyHash}_$valueHash"
     }
 
-    private fun hashedHeaders(params: Map<String, String>): Headers = headersBuilder()
+    private fun hashedHeaders(params: Map<String, String>, clientId: String? = null): Headers = headersBuilder()
         .set("X-Manga-Hash", generateHash(params))
+        .apply { if (clientId != null) set("X-Manga-Client-Id", clientId) }
         .build()
 
-    private suspend fun hashedGet(url: HttpUrl): Response {
+    private suspend fun hashedGet(url: HttpUrl, clientId: String? = null): Response {
         val queryParams = url.queryParameterNames.associateWith { url.queryParameter(it)!! }
-        return client.get(url, hashedHeaders(queryParams), Fetch.XHR)
+        return client.get(url, hashedHeaders(queryParams, clientId), Fetch.XHR)
+    }
+
+    // Logged in: the account's user_id. Logged out: "0".
+    private suspend fun getClientId(): String {
+        val userId = try {
+            hashedGet("$apiUrl/account".toHttpUrl()).parseAs<JsonElement>().findUserId()
+        } catch (e: Exception) {
+            null
+        }
+        return userId ?: "0"
+    }
+
+    private fun JsonElement.findUserId(): String? = when (this) {
+        is JsonObject -> {
+            (this["user_id"] as? JsonPrimitive)?.contentOrNull
+                ?: values.firstNotNullOfOrNull { it.findUserId() }
+        }
+        is JsonArray -> firstNotNullOfOrNull { it.findUserId() }
+        else -> null
     }
 
     override fun setupPreferenceScreen(screen: PreferenceScreen) {
